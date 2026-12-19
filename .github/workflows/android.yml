@@ -1,0 +1,68 @@
+name: CueTake Android
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Test bootstrap and timing logic
+        run: python3 tools/test_app.py
+      - name: Generate Android project
+        run: python3 tools/build_app.py --output generated-app
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$SDK_ROOT" && test -d "$SDK_ROOT"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)"
+          fi
+          test -x "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          license_status=$?
+          set -o pipefail
+          test "$license_status" -eq 0
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" 'platforms;android-35' 'build-tools;34.0.0'
+          echo "SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+      - name: Android lint and APK build
+        run: gradle --no-daemon -p generated-app lintDebug assembleDebug --stacktrace
+      - name: Verify and package
+        shell: bash
+        run: |
+          mkdir -p dist
+          APK="generated-app/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$SDK_ROOT/build-tools/34.0.0/apksigner" verify --verbose "$APK"
+          "$SDK_ROOT/build-tools/34.0.0/aapt" dump badging "$APK" > dist/apk-info.txt
+          grep -q "name='com.cuetake.app'" dist/apk-info.txt
+          grep -q "launchable-activity: name='com.cuetake.app.MainActivity'" dist/apk-info.txt
+          grep -q "uses-permission: name='android.permission.CAMERA'" dist/apk-info.txt
+          grep -q "uses-permission: name='android.permission.RECORD_AUDIO'" dist/apk-info.txt
+          if grep -q "uses-permission: name='android.permission.INTERNET'" dist/apk-info.txt; then
+            echo 'Unexpected Internet permission' >&2; exit 1
+          fi
+          cp "$APK" dist/CueTake-debug.apk
+          tar -czf dist/CueTake-source.tar.gz --exclude=.gradle --exclude=build --exclude=local.properties -C generated-app .
+          cp generated-app/app/build/reports/lint-results-debug.html dist/ || true
+          (cd dist && sha256sum CueTake-debug.apk CueTake-source.tar.gz > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CueTake-debug-and-source
+          path: dist/
+          if-no-files-found: error
