@@ -55,6 +55,9 @@ class BootstrapTests(unittest.TestCase):
         manifest = ET.parse(self.project/'app/src/main/AndroidManifest.xml').getroot()
         permissions = {x.attrib[NS+'name'] for x in manifest.findall('uses-permission')}
         self.assertEqual(permissions, {'android.permission.CAMERA','android.permission.RECORD_AUDIO'})
+        features = {x.attrib[NS+'name']: x.attrib[NS+'required'] for x in manifest.findall('uses-feature')}
+        self.assertEqual(features.get('android.hardware.camera'), 'false')
+        self.assertEqual(features.get('android.hardware.camera.front'), 'true')
         app = manifest.find('application'); self.assertEqual(app.attrib[NS+'allowBackup'],'false')
         activity = app.find('activity'); self.assertEqual(activity.attrib[NS+'exported'],'true')
         self.assertEqual(activity.find('intent-filter/action').attrib[NS+'name'],'android.intent.action.MAIN')

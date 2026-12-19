@@ -45,6 +45,7 @@ FILES = {
         <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.CAMERA" />
             <uses-permission android:name="android.permission.RECORD_AUDIO" />
+            <uses-feature android:name="android.hardware.camera" android:required="false" />
             <uses-feature android:name="android.hardware.camera.front" android:required="true" />
             <uses-feature android:name="android.hardware.microphone" android:required="false" />
             <application android:allowBackup="false" android:label="CueTake" android:icon="@drawable/ic_app" android:theme="@style/AppTheme" android:supportsRtl="true">
